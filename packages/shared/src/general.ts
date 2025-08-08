@@ -68,7 +68,7 @@ export const toTypeString = (value: unknown): string =>
 
 export const toRawType = (value: unknown): string => {
   // extract "RawType" from strings like "[object RawType]"
-  return toTypeString(value).slice(8, -1)
+  return toTypeString(value).slice(8, -1) // 
 }
 
 export const isPlainObject = (val: unknown): val is object =>
@@ -150,16 +150,16 @@ export const invokeArrayFns = (fns: Function[], ...arg: any[]): void => {
 }
 
 export const def = (
-  obj: object,
-  key: string | symbol,
-  value: any,
-  writable = false,
+  obj: object,   //目标对象
+  key: string | symbol, //属性名
+  value: any, //属性值
+  writable = false, //是否可写
 ): void => {
-  Object.defineProperty(obj, key, {
-    configurable: true,
-    enumerable: false,
-    writable,
-    value,
+  Object.defineProperty(obj, key, {  //使用 Object.defineProperty 定义属性
+    configurable: true, //属性可被删除或者重新定义
+    enumerable: false, //属性不可枚举
+    writable, //属性是否可写
+    value, //属性值
   })
 }
 

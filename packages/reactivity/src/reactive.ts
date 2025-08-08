@@ -23,16 +23,16 @@ export interface Target {
   [ReactiveFlags.RAW]?: any
 }
 
-export const reactiveMap: WeakMap<Target, any> = new WeakMap<Target, any>()
+export const reactiveMap: WeakMap<Target, any> = new WeakMap<Target, any>()  //响应式缓存
 export const shallowReactiveMap: WeakMap<Target, any> = new WeakMap<
   Target,
   any
->()
-export const readonlyMap: WeakMap<Target, any> = new WeakMap<Target, any>()
+>()//浅响应式缓存
+export const readonlyMap: WeakMap<Target, any> = new WeakMap<Target, any>() //只读缓存
 export const shallowReadonlyMap: WeakMap<Target, any> = new WeakMap<
   Target,
   any
->()
+>() //浅只读缓存
 
 enum TargetType {
   INVALID = 0,
@@ -40,7 +40,7 @@ enum TargetType {
   COLLECTION = 2,
 }
 
-function targetTypeMap(rawType: string) {
+function targetTypeMap(rawType: string) {  //根据原始类型返回目标类型
   switch (rawType) {
     case 'Object':
     case 'Array':
@@ -56,9 +56,9 @@ function targetTypeMap(rawType: string) {
 }
 
 function getTargetType(value: Target) {
-  return value[ReactiveFlags.SKIP] || !Object.isExtensible(value)
+  return value[ReactiveFlags.SKIP] || !Object.isExtensible(value)  //__v_skip 跳过响应式标记
     ? TargetType.INVALID
-    : targetTypeMap(toRawType(value))
+    : targetTypeMap(toRawType(value)) //获取目标对象的类型
 }
 
 // only unwrap nested ref
@@ -89,7 +89,7 @@ export type Reactive<T> = UnwrapNestedRefs<T> &
  * @see {@link https://vuejs.org/api/reactivity-core.html#reactive}
  */
 export function reactive<T extends object>(target: T): Reactive<T>
-export function reactive(target: object) {
+export function reactive(target: object) { //创建响应式对象
   // if trying to observe a readonly proxy, return the readonly version.
   if (isReadonly(target)) {
     return target
@@ -202,10 +202,10 @@ export type DeepReadonly<T> = T extends Builtin
  * @param target - The source object.
  * @see {@link https://vuejs.org/api/reactivity-core.html#readonly}
  */
-export function readonly<T extends object>(
+export function readonly<T extends object>(//创建只读对象
   target: T,
 ): DeepReadonly<UnwrapNestedRefs<T>> {
-  return createReactiveObject(
+  return createReactiveObject(  
     target,
     true,
     readonlyHandlers,
@@ -244,7 +244,7 @@ export function readonly<T extends object>(
  * @param target - The source object.
  * @see {@link https://vuejs.org/api/reactivity-advanced.html#shallowreadonly}
  */
-export function shallowReadonly<T extends object>(target: T): Readonly<T> {
+export function shallowReadonly<T extends object>(target: T): Readonly<T> {  //创造浅只读对象
   return createReactiveObject(
     target,
     true,
@@ -253,13 +253,13 @@ export function shallowReadonly<T extends object>(target: T): Readonly<T> {
     shallowReadonlyMap,
   )
 }
-
+//生成响应式对象的核心方法
 function createReactiveObject(
-  target: Target,
-  isReadonly: boolean,
-  baseHandlers: ProxyHandler<any>,
-  collectionHandlers: ProxyHandler<any>,
-  proxyMap: WeakMap<Target, any>,
+  target: Target,  //目标对象
+  isReadonly: boolean, //是否是只读对象
+  baseHandlers: ProxyHandler<any>, //基础对象代理处理器
+  collectionHandlers: ProxyHandler<any>,  //集合类型代理处理器
+  proxyMap: WeakMap<Target, any>,//缓存已经代理的对象
 ) {
   if (!isObject(target)) {
     if (__DEV__) {
@@ -274,26 +274,27 @@ function createReactiveObject(
   // target is already a Proxy, return it.
   // exception: calling readonly() on a reactive object
   if (
-    target[ReactiveFlags.RAW] &&
-    !(isReadonly && target[ReactiveFlags.IS_REACTIVE])
+    target[ReactiveFlags.RAW] &&   //  __v_raw 用于访问响应式对象的原始对象
+    //根据传入的isReadonly参数判断是否是只读对象
+    !(isReadonly && target[ReactiveFlags.IS_REACTIVE])  //__v_isReactive标记为响应式对象 
   ) {
-    return target
+    return target  //如果是响应式对象且不是只读对象readonly 则直接返回
   }
   // only specific value types can be observed.
   const targetType = getTargetType(target)
   if (targetType === TargetType.INVALID) {
-    return target
+    return target   //基本类型则直接返回
   }
   // target already has corresponding Proxy
   const existingProxy = proxyMap.get(target)
   if (existingProxy) {
-    return existingProxy
+    return existingProxy  //如果已经存在对应的代理对象则直接返回
   }
   const proxy = new Proxy(
     target,
-    targetType === TargetType.COLLECTION ? collectionHandlers : baseHandlers,
-  )
-  proxyMap.set(target, proxy)
+    targetType === TargetType.COLLECTION ? collectionHandlers : baseHandlers, 
+  ) //如果是集合类型则使用collectionHandlers否则使用基础的handler 这两个函数都是拦截器vue会监听他们get set  deleteProperty has ownKeys 操作
+  proxyMap.set(target, proxy)  //缓存已经创建的代理对象
   return proxy
 }
 
@@ -317,9 +318,9 @@ function createReactiveObject(
  */
 export function isReactive(value: unknown): boolean {
   if (isReadonly(value)) {
-    return isReactive((value as Target)[ReactiveFlags.RAW])
+    return isReactive((value as Target)[ReactiveFlags.RAW]) //如果是只读对象判断该对象的原生对象是否是响应式对象 是返回 true
   }
-  return !!(value && (value as Target)[ReactiveFlags.IS_REACTIVE])
+  return !!(value && (value as Target)[ReactiveFlags.IS_REACTIVE]) //如果是响应式对象则返回true
 }
 
 /**
@@ -334,11 +335,11 @@ export function isReactive(value: unknown): boolean {
  * @see {@link https://vuejs.org/api/reactivity-utilities.html#isreadonly}
  */
 export function isReadonly(value: unknown): boolean {
-  return !!(value && (value as Target)[ReactiveFlags.IS_READONLY])
+  return !!(value && (value as Target)[ReactiveFlags.IS_READONLY])  //根据对象的__v_isReadonly标记判断是否是只读对象
 }
 
 export function isShallow(value: unknown): boolean {
-  return !!(value && (value as Target)[ReactiveFlags.IS_SHALLOW])
+  return !!(value && (value as Target)[ReactiveFlags.IS_SHALLOW])  //根据对象的__v_isShallow标记判断是否是浅层响应式对象
 }
 
 /**
@@ -348,7 +349,7 @@ export function isShallow(value: unknown): boolean {
  * @param value - The value to check.
  * @see {@link https://vuejs.org/api/reactivity-utilities.html#isproxy}
  */
-export function isProxy(value: any): boolean {
+export function isProxy(value: any): boolean {     //判断是否是代理对象
   return value ? !!value[ReactiveFlags.RAW] : false
 }
 
@@ -375,12 +376,15 @@ export function isProxy(value: any): boolean {
  * @param observed - The object for which the "raw" value is requested.
  * @see {@link https://vuejs.org/api/reactivity-advanced.html#toraw}
  */
-export function toRaw<T>(observed: T): T {
-  const raw = observed && (observed as Target)[ReactiveFlags.RAW]
+export function toRaw<T>(observed: T): T {   //这个函数的作用就是获取给定元素的原始对象 通过__v_raw标记获取
+
+  const raw = observed && (observed as Target)[ReactiveFlags.RAW]   
+  //如果 raw 存在，说明当前对象是被代理过的，就递归调用 toRaw(raw) 继续往下找
+  //如果 raw 不存在，说明当前对象不是被代理过的，就直接返回当前对象
   return raw ? toRaw(raw) : observed
 }
 
-export type Raw<T> = T & { [RawSymbol]?: true }
+export type Raw<T> = T & { [RawSymbol]?: true }  //& ts中交叉类型
 
 /**
  * Marks an object so that it will never be converted to a proxy. Returns the
@@ -404,7 +408,11 @@ export type Raw<T> = T & { [RawSymbol]?: true }
  * @param value - The object to be marked as "raw".
  * @see {@link https://vuejs.org/api/reactivity-advanced.html#markraw}
  */
+
+// 这个方法的作用是给指定对象添加一个属性 __v_skip 并且值为 true。 表示该对象不需要被转化为响应式对象
 export function markRaw<T extends object>(value: T): Raw<T> {
+  //判断给定对象是否有__v_skip标记，且不能是冻结对象。__v_skip为 true vue响应式不对该对象进行代理，
+  // Object.isExtensible 判断对象是否可扩展
   if (!hasOwn(value, ReactiveFlags.SKIP) && Object.isExtensible(value)) {
     def(value, ReactiveFlags.SKIP, true)
   }
@@ -418,6 +426,8 @@ export function markRaw<T extends object>(value: T): Raw<T> {
  *
  * @param value - The value for which a reactive proxy shall be created.
  */
+
+// 判断给定元素是否是对象 如果是进行响应式转化，不是直接返回
 export const toReactive = <T extends unknown>(value: T): T =>
   isObject(value) ? reactive(value) : value
 
@@ -428,5 +438,7 @@ export const toReactive = <T extends unknown>(value: T): T =>
  *
  * @param value - The value for which a readonly proxy shall be created.
  */
+
+//判断给定元素是否是对象 如果是转化为只读对象，不是直接返回
 export const toReadonly = <T extends unknown>(value: T): DeepReadonly<T> =>
   isObject(value) ? readonly(value) : (value as DeepReadonly<T>)
