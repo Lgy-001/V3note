@@ -105,29 +105,36 @@ function createRef(rawValue: unknown, shallow: boolean) {
 /**
  * @internal
  */
+//观察者模式
+// ref中有get和set两个方法 然后方法内有track负责收集依赖 trigger负责派发更新
 class RefImpl<T = any> {
   _value: T
   private _rawValue: T
-
-  dep: Dep = new Dep()
+//vue2主要用到dep去追踪依赖
+//收集依赖（哪些地方用到了这个数据）
+//派发更新（当数据变化时，通知依赖它的地方去更新）
+  dep: Dep = new Dep()  //创建一个依赖收集和派发更新的中间人
 
   public readonly [ReactiveFlags.IS_REF] = true
   public readonly [ReactiveFlags.IS_SHALLOW]: boolean = false
 
   constructor(value: T, isShallow: boolean) {
-    this._rawValue = isShallow ? value : toRaw(value)
-    this._value = isShallow ? value : toReactive(value)
-    this[ReactiveFlags.IS_SHALLOW] = isShallow
+    this._rawValue = isShallow ? value : toRaw(value)  //判断给定元素是否是浅引用，是直接返回不是去拿原始数据
+    this._value = isShallow ? value : toReactive(value)  //判断给定元素是否是浅引用，是直接返回不是转化成响应式数据
+    this[ReactiveFlags.IS_SHALLOW] = isShallow //接受传入元素是否是浅引用
+
   }
 
   get value() {
-    if (__DEV__) {
+    if (__DEV__) {    //判断是否是开发环境
+      //开发环境
+        //负责收集依赖
       this.dep.track({
-        target: this,
-        type: TrackOpTypes.GET,
-        key: 'value',
+        target: this,   //ref的实例
+        type: TrackOpTypes.GET,  //操作类型get
+        key: 'value', // 表示访问的是响应式对象上的具体属性
       })
-    } else {
+    } else {  //正式环境
       this.dep.track()
     }
     return this._value
@@ -139,11 +146,16 @@ class RefImpl<T = any> {
       this[ReactiveFlags.IS_SHALLOW] ||
       isShallow(newValue) ||
       isReadonly(newValue)
+      //判断是否是浅引用或只读是直接返回否返回原始值
     newValue = useDirectValue ? newValue : toRaw(newValue)
+    //Object.is与===的区别 主要在于对边界值的处理，Object.is能精准判断NaN和+-0 全等无法精准判断
+    //hasChanged 判断值是否变化内部原理 Object.is 来比较 新值 和 旧值 是否相等
     if (hasChanged(newValue, oldValue)) {
       this._rawValue = newValue
+      //判断是否是浅引用或者是只读属性，是直接返回 不是转化成响应式数据
       this._value = useDirectValue ? newValue : toReactive(newValue)
       if (__DEV__) {
+        //负责派发更新
         this.dep.trigger({
           target: this,
           type: TriggerOpTypes.SET,
@@ -183,6 +195,8 @@ class RefImpl<T = any> {
  * @param ref - The ref whose tied effects shall be executed.
  * @see {@link https://vuejs.org/api/reactivity-advanced.html#triggerref}
  */
+
+//手动触发依赖更新，当ref的值没有发生变化是可以调用 triggerRef(myRef) 来手动触发它的依赖更新
 export function triggerRef(ref: Ref): void {
   // ref may be an instance of ObjectRefImpl
   if ((ref as unknown as RefImpl).dep) {
@@ -223,6 +237,7 @@ export type MaybeRefOrGetter<T = any> = MaybeRef<T> | ComputedRef<T> | (() => T)
  * @param ref - Ref or plain value to be converted into the plain value.
  * @see {@link https://vuejs.org/api/reactivity-utilities.html#unref}
  */
+//将ref转换成普通值
 export function unref<T>(ref: MaybeRef<T> | ComputedRef<T>): T {
   return isRef(ref) ? ref.value : ref
 }
@@ -243,21 +258,40 @@ export function unref<T>(ref: MaybeRef<T> | ComputedRef<T>): T {
  * @param source - A getter, an existing ref, or a non-function value.
  * @see {@link https://vuejs.org/api/reactivity-utilities.html#tovalue}
  */
+//普通值直接返回 ref对象直接解包成普通值，getter直接调用得到他的返回值
+//getter函数主要作用于watch和computed中
+// watch(
+//   () => props.count, // getter 函数
+//   (newVal) => { ... }
+// )
 export function toValue<T>(source: MaybeRefOrGetter<T>): T {
   return isFunction(source) ? source() : unref(source)
 }
-
+//Proxy handler 用来给对象做浅层的 ref 解包（unwrap)
 const shallowUnwrapHandlers: ProxyHandler<any> = {
+  //拦截get操作 
   get: (target, key, receiver) =>
+    //如果访问的是内部标识 ReactiveFlags.RAW → 返回原始对象
     key === ReactiveFlags.RAW
       ? target
-      : unref(Reflect.get(target, key, receiver)),
+      // 否则，取出属性值，并用 unref 解包（ref => ref.value）
+      : unref(Reflect.get(target, key, receiver)), 
+      //Reflect ES6 引入的一个内置对象，更标准、更安全的对象操作工具集
+      //比如在 get 拦截里用 Reflect.get，set 拦截里用 Reflect.set
+      //这样可以在拦截中调用“原本的行为”，而不是自己去写 target[key]
+      //不破坏 this 的指向（receiver）
+      //能和 Proxy 默认行为保持一致
+      //避免直接写 target[key] 导致的一些原型链问题
+
+      // 拦截 set 操作
   set: (target, key, value, receiver) => {
-    const oldValue = target[key]
+    const oldValue = target[key] // 记录旧值
+     // 如果旧值是 ref，并且新值不是 ref
     if (isRef(oldValue) && !isRef(value)) {
-      oldValue.value = value
-      return true
+      oldValue.value = value //改ref内部的值
+      return true //标识set成功
     } else {
+       // 否则直接正常赋值（可能替换掉旧值）
       return Reflect.set(target, key, value, receiver)
     }
   },
@@ -271,11 +305,15 @@ const shallowUnwrapHandlers: ProxyHandler<any> = {
  * @param objectWithRefs - Either an already-reactive object or a simple object
  * that contains refs.
  */
+
 export function proxyRefs<T extends object>(
   objectWithRefs: T,
 ): ShallowUnwrapRef<T> {
+  //判断给定对象是否是响应式
   return isReactive(objectWithRefs)
+  //是 直接返回
     ? objectWithRefs
+    //否 用proxy代理 用拦截器shallowUnwrapHandlers 解包
     : new Proxy(objectWithRefs, shallowUnwrapHandlers)
 }
 
